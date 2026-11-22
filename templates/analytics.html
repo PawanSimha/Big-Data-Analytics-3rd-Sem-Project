@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% from "components.html" import kpi, empty, info_icon %}
+
+{% block title %}Analytics · SNPSU{% endblock %}
+{% block breadcrumb %}Analytics{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1 class="page-title">Analytics</h1>
+        <p class="page-sub">Detailed analysis of academic performance, attendance and eligibility using recorded student data.</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-secondary" href="{{ url_for('export_csv') }}">Export data</a>
+    </div>
+</div>
+
+<section class="card mb-16">
+    <div class="card-body pad-sm">
+        <form class="filters" method="get" action="{{ url_for('analytics') }}">
+            <div class="field">
+                <label for="department">Department</label>
+                <select class="input" id="department" name="department">
+                    <option value="">All departments</option>
+                    {% for dept in departments %}
+                    <option value="{{ dept }}" {% if filters.department == dept %}selected{% endif %}>{{ dept }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="semester">Semester</label>
+                <select class="input" id="semester" name="semester">
+                    <option value="">All semesters</option>
+                    {% for sem in semesters %}
+                    <option value="{{ sem }}" {% if filters.semester == sem|string %}selected{% endif %}>Semester {{ sem }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field actions">
+                <button class="btn btn-primary" type="submit">Apply filters</button>
+                <a class="btn btn-ghost" href="{{ url_for('analytics') }}">Reset</a>
+            </div>
+        </form>
+    </div>
+</section>
+
+{% if not has_data %}
+<div class="card">
+    {{ empty('No analytics data', 'There are no student records for the selected filters. Try a different department or semester.', url_for('analytics'), 'Clear filters') }}
+</div>
+{% else %}
+
+<div class="grid grid-4">
+    {{ kpi('Students in scope', stats.total, 'Matching the current filters', 'primary') }}
+    {{ kpi('Average CGPA', '%.2f'|format(stats.avg_cgpa), 'On a 0–10 scale', 'warning') }}
+    {{ kpi('Average attendance', stats.avg_attendance ~ '%', 'Recorded attendance', 'success') }}
+    {{ kpi('Eligibility rate', stats.eligible_rate ~ '%', stats.eligible ~ ' of ' ~ stats.total ~ ' students', 'success') }}
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">CGPA distribution</h2>
+                <p class="card-sub">How students are spread across CGPA bands</p>
+            </div>
+        </div>
+        <div class="card-body"><div class="chart"><canvas id="cgpaDistChart" role="img" aria-label="Bar chart of CGPA distribution"></canvas></div></div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Department comparison</h2>
+                <p class="card-sub">Average CGPA by department for the selected scope</p>
+            </div>
+        </div>
+        <div class="card-body"><div class="chart"><canvas id="deptCompareChart" role="img" aria-label="Horizontal bar chart comparing department average CGPA"></canvas></div></div>
+    </section>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Attendance vs CGPA</h2>
+                <p class="card-sub">Each point is one student; colour reflects recorded status</p>
+            </div>
+        </div>
+        <div class="card-body"><div class="chart chart-lg"><canvas id="scatterChart" role="img" aria-label="Scatter plot of attendance against CGPA"></canvas></div></div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Eligibility analysis</h2>
+                <p class="card-sub">Next-semester eligibility for students in scope</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart"><canvas id="eligibilityChart" role="img" aria-label="Doughnut chart of eligibility distribution"></canvas></div>
+            <div class="insight mt-16">
+                {{ info_icon() }}
+                <div><strong>Correlation coefficient</strong> between attendance and CGPA in this scope: <strong>{{ insights.correlation }}</strong>. This is a descriptive measure, not a causal finding.</div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2-1">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Semester performance</h2>
+                <p class="card-sub">Trend and cohort sizes by semester</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart"><canvas id="semesterTrendChart" role="img" aria-label="Line chart of average CGPA and attendance by semester"></canvas></div>
+            <div class="table-wrap mt-16">
+                <table class="data">
+                    <thead>
+                        <tr>
+                            <th scope="col">Semester</th>
+                            <th scope="col" class="num">Students</th>
+                            <th scope="col" class="num">Active</th>
+                            <th scope="col" class="num">Eligible</th>
+                            <th scope="col" class="num">Avg CGPA</th>
+                            <th scope="col" class="num">Avg attendance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in sem_rows %}
+                        <tr>
+                            <td class="strong">Semester {{ row.semester }}</td>
+                            <td class="num">{{ row.students }}</td>
+                            <td class="num">{{ row.active }}</td>
+                            <td class="num">{{ row.eligible }}</td>
+                            <td class="num">{{ '%.2f'|format(row.avg_cgpa) }}</td>
+                            <td class="num">{{ row.avg_attendance }}%</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div><h2 class="card-title">Key observations</h2></div>
+        </div>
+        <div class="card-body">
+            <div class="insight">
+                {{ info_icon('success') }}
+                <div>Highest average CGPA: <strong>{{ insights.top_department }}</strong> at <strong>{{ insights.top_cgpa }}</strong>.</div>
+            </div>
+            <div class="insight">
+                {{ info_icon('warning') }}
+                <div>Lowest average CGPA: <strong>{{ insights.low_department }}</strong> at <strong>{{ insights.low_cgpa }}</strong>.</div>
+            </div>
+            <div class="insight">
+                {{ info_icon('danger') }}
+                <div><strong>{{ insights.below_attendance }}</strong> students have attendance below the 25% inactivity threshold; <strong>{{ insights.not_eligible }}</strong> are not eligible under the CGPA 4.0 rule.</div>
+            </div>
+            <div class="insight">
+                {{ info_icon() }}
+                <div>Department averages are calculated only from records matching the current filters.</div>
+            </div>
+        </div>
+    </section>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script id="snpsu-analytics-data" type="application/json">{{ chart_data|tojson }}</script>
+<script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
+{% endblock %}

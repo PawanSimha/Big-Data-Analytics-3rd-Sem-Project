@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "components.html" import info_icon %}
+
+{% block title %}Settings · SNPSU{% endblock %}
+{% block breadcrumb %}Settings{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1 class="page-title">Settings</h1>
+        <p class="page-sub">Read-only reference of the rules, thresholds and data sources used by this analytics application.</p>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header"><h2 class="card-title">Analytical rules</h2></div>
+        <div class="card-body">
+            <p class="section-note mb-16">These thresholds are defined by the project and applied consistently when records are created, edited and analysed.</p>
+            <dl class="kv">
+                <dt>Attendance below {{ min_attendance }}%</dt><dd>Status = Inactive</dd>
+                <dt>Attendance at or above {{ min_attendance }}%</dt><dd>Status = Active</dd>
+                <dt>CGPA below {{ pass_cgpa }}</dt><dd>Not eligible for next semester</dd>
+                <dt>CGPA at or above {{ pass_cgpa }}</dt><dd>Eligible for next semester</dd>
+                <dt>Percentage conversion</dt><dd>CGPA × 9.5</dd>
+                <dt>Students needing attention</dt><dd>Inactive <em>or</em> not eligible</dd>
+            </dl>
+            <div class="insight mt-16">
+                {{ info_icon() }}
+                <div>Risk labels are not assigned arbitrarily. The dashboard only flags students against the two documented thresholds above.</div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header"><h2 class="card-title">Data source</h2></div>
+        <div class="card-body">
+            <dl class="kv">
+                <dt>Database</dt><dd>{{ system_info.database }}</dd>
+                <dt>Collection</dt><dd>{{ system_info.collection }}</dd>
+                <dt>Student records</dt><dd>{{ system_info.students }}</dd>
+                <dt>Departments</dt><dd>{{ system_info.departments }}</dd>
+                <dt>Application version</dt><dd>{{ system_info.version }}</dd>
+                <dt>Chart rendering</dt><dd>Chart.js (local asset)</dd>
+            </dl>
+            <p class="section-note mt-16">Database connection details are read from environment configuration and are never displayed in the interface.</p>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header"><h2 class="card-title">Data quality</h2></div>
+        <div class="card-body">
+            <dl class="kv">
+                <dt>Records missing CGPA</dt><dd>{{ data_quality.missing_cgpa }}</dd>
+                <dt>Records missing attendance</dt><dd>{{ data_quality.missing_attendance }}</dd>
+                <dt>Records missing department</dt><dd>{{ data_quality.missing_department }}</dd>
+                <dt>Duplicate student IDs</dt><dd>{{ data_quality.duplicate_ids }}</dd>
+            </dl>
+            <p class="section-note mt-16">Missing numeric values are treated as zero in aggregations and are shown explicitly rather than being hidden.</p>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header"><h2 class="card-title">Batch chart generation</h2></div>
+        <div class="card-body">
+            <p class="section-note mb-16">The Spark Charts page runs the existing batch pipeline that writes PNG charts to the static directory. It reads the same MongoDB collection used by the live dashboards.</p>
+            <a class="btn btn-secondary" href="{{ url_for('spark_charts') }}">Open Spark Charts</a>
+        </div>
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+
+{% set errors = errors|default({}) %}
+{% set form = form|default({}) %}
+{% set departments = departments|default([]) %}
+{% set semesters = semesters|default(range(1, 9)) %}
+
+{% block body_attrs %}data-pass-cgpa="{{ pass_cgpa|default(4.0) }}" data-min-attendance="{{ min_attendance|default(25.0) }}"{% endblock %}
+{% block title %}{{ title|default('Add student') }} · SNPSU{% endblock %}
+{% block breadcrumb %}{{ title|default('Add student') }}{% endblock %}
+
+{% macro field_error(name) -%}
+{% if errors.get(name) %}<span class="field-error" id="{{ name }}-error">{{ errors[name] }}</span>{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<a class="back-link" href="{{ url_for('view_students') }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+    Back to students
+</a>
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">{{ title|default('Add student') }}</h1>
+        <p class="page-sub">{{ subtitle|default('Create a new student record.') }}</p>
+    </div>
+</div>
+
+{% if errors.get('_form') %}
+<div class="alert alert-danger" role="alert">{{ errors['_form'] }}</div>
+{% endif %}
+
+<div class="grid grid-2-1">
+    <section class="card">
+        <form method="post" action="{{ action_url|default(url_for('add_student')) }}" novalidate>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <div class="card-body">
+                <div class="form-section">
+                    <h3 class="form-section-title">Personal information</h3>
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="student_id">Student ID <span class="req" aria-hidden="true">*</span></label>
+                            <input class="input mono {% if errors.get('student_id') %}invalid{% endif %}" id="student_id" name="student_id" type="text" value="{{ form.get('student_id', '') }}" placeholder="e.g. CS2023001" {% if mode == 'edit' %}readonly aria-describedby="student_id-hint"{% endif %} required>
+                            {% if mode == 'edit' %}<span class="hint" id="student_id-hint">The student ID cannot be changed.</span>{% endif %}
+                            {{ field_error('student_id') }}
+                        </div>
+                        <div class="field">
+                            <label for="name">Full name <span class="req" aria-hidden="true">*</span></label>
+                            <input class="input {% if errors.get('name') %}invalid{% endif %}" id="name" name="name" type="text" value="{{ form.get('name', '') }}" placeholder="Student name" required>
+                            {{ field_error('name') }}
+                        </div>
+                        <div class="field">
+                            <label for="email">Email <span class="hint">(optional)</span></label>
+                            <input class="input {% if errors.get('email') %}invalid{% endif %}" id="email" name="email" type="email" value="{{ form.get('email', '') }}" placeholder="student@college.edu">
+                            {{ field_error('email') }}
+                        </div>
+                        <div class="field">
+                            <label for="phone">Phone <span class="hint">(optional)</span></label>
+                            <input class="input {% if errors.get('phone') %}invalid{% endif %}" id="phone" name="phone" type="tel" value="{{ form.get('phone', '') }}" placeholder="9876543210">
+                            {{ field_error('phone') }}
+                        </div>
+                        <div class="field full">
+                            <label for="address">Address <span class="hint">(optional)</span></label>
+                            <textarea class="input {% if errors.get('address') %}invalid{% endif %}" id="address" name="address" rows="2" placeholder="City or locality">{{ form.get('address', '') }}</textarea>
+                            {{ field_error('address') }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <h3 class="form-section-title">Academic information</h3>
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="department">Department <span class="req" aria-hidden="true">*</span></label>
+                            <select class="input {% if errors.get('department') %}invalid{% endif %}" id="department" name="department" required>
+                                <option value="">Select a department</option>
+                                {% for dept in departments %}
+                                <option value="{{ dept }}" {% if form.get('department', '') == dept %}selected{% endif %}>{{ dept }}</option>
+                                {% endfor %}
+                            </select>
+                            {{ field_error('department') }}
+                        </div>
+                        <div class="field">
+                            <label for="semester">Semester <span class="req" aria-hidden="true">*</span></label>
+                            <select class="input {% if errors.get('semester') %}invalid{% endif %}" id="semester" name="semester" required>
+                                <option value="">Select a semester</option>
+                                {% for sem in semesters %}
+                                <option value="{{ sem }}" {% if form.get('semester', '')|string == sem|string %}selected{% endif %}>Semester {{ sem }}</option>
+                                {% endfor %}
+                            </select>
+                            {{ field_error('semester') }}
+                        </div>
+                        <div class="field">
+                            <label for="cgpa">CGPA (0–10) <span class="req" aria-hidden="true">*</span></label>
+                            <input class="input {% if errors.get('cgpa') %}invalid{% endif %}" id="cgpa" name="cgpa" type="number" min="0" max="10" step="0.01" value="{{ form.get('cgpa', '') }}" placeholder="8.50" required>
+                            <span class="hint">Equivalent percentage: <strong id="percentagePreview">—</strong></span>
+                            {{ field_error('cgpa') }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <h3 class="form-section-title">Attendance and performance</h3>
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="attendance">Attendance % <span class="req" aria-hidden="true">*</span></label>
+                            <input class="input {% if errors.get('attendance') %}invalid{% endif %}" id="attendance" name="attendance" type="number" min="0" max="100" step="0.1" value="{{ form.get('attendance', '') }}" placeholder="85.0" required>
+                            {{ field_error('attendance') }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <h3 class="form-section-title">Status <span class="hint">(calculated automatically)</span></h3>
+                    <div class="form-grid">
+                        <div class="field">
+                            <label>Attendance status</label>
+                            <div><span class="badge badge-neutral" id="statusPreview">Enter attendance</span></div>
+                            <span class="hint">Below {{ min_attendance }}% attendance is recorded as inactive.</span>
+                        </div>
+                        <div class="field">
+                            <label>Next-semester eligibility</label>
+                            <div><span class="badge badge-neutral" id="eligibilityPreview">Enter CGPA</span></div>
+                            <span class="hint">CGPA below {{ pass_cgpa }} is recorded as not eligible.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-actions card-footer">
+                <a class="btn btn-secondary" href="{{ url_for('view_students') }}">Cancel</a>
+                <button class="btn btn-primary" type="submit">{{ 'Save changes' if mode == 'edit' else 'Add student' }}</button>
+            </div>
+        </form>
+    </section>
+
+    <aside class="card">
+        <div class="card-header"><h2 class="card-title">Rules applied</h2></div>
+        <div class="card-body">
+            <dl class="kv">
+                <dt>Status threshold</dt><dd>Attendance &lt; {{ min_attendance }}% → Inactive</dd>
+                <dt>Eligibility threshold</dt><dd>CGPA &lt; {{ pass_cgpa }} → Not eligible</dd>
+                <dt>Percentage</dt><dd>CGPA × 9.5</dd>
+                <dt>Student ID</dt><dd>Unique across all records</dd>
+            </dl>
+            <p class="section-note mt-16">
+                Status and eligibility are derived from the values above rather than entered manually, so all records follow the same rules.
+            </p>
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/form.js') }}"></script>
+{% endblock %}

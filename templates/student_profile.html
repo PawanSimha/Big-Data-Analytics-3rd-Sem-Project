@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% from "components.html" import badge, status_badge, eligibility_badge %}
+
+{% block title %}{{ student.name }} · Student Profile · SNPSU{% endblock %}
+{% block breadcrumb %}Student profile{% endblock %}
+
+{% block content %}
+<a class="back-link" href="{{ url_for('view_students') }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+    Back to students
+</a>
+
+<div class="page-head">
+    <div class="profile-head">
+        <span class="profile-avatar" aria-hidden="true">{{ student.name[:1]|upper }}</span>
+        <div>
+            <h1 class="profile-name">{{ student.name }}</h1>
+            <p class="profile-meta">{{ student.student_id }} · {{ student.department }} · Semester {{ student.semester }}</p>
+            <div class="badge-row">
+                {{ status_badge(student.status) }}
+                {{ eligibility_badge(student.eligible_next_sem) }}
+            </div>
+        </div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-secondary" href="{{ url_for('edit_student', student_id=student.student_id) }}">Edit record</a>
+        <form method="post" action="{{ url_for('delete_student_route', student_id=student.student_id) }}" data-confirm="Delete {{ student.name }} ({{ student.student_id }})? This cannot be undone.">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-danger" type="submit">Delete</button>
+        </form>
+    </div>
+</div>
+
+{% if flags %}
+<div class="alert alert-warning" role="status">
+    <div>
+        <strong>Analytical notes.</strong>
+        <ul class="mt-8" style="padding-left: 18px; list-style: disc;">
+            {% for flag in flags %}<li>{{ flag }}</li>{% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+<div class="grid grid-4">
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">CGPA</span><span class="kpi-dot primary" aria-hidden="true"></span></div>
+        <div class="kpi-value">{{ '%.2f'|format(student.cgpa) }}</div>
+        <div class="kpi-sub">Equivalent to {{ student.percentage }}%</div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Attendance</span><span class="kpi-dot success" aria-hidden="true"></span></div>
+        <div class="kpi-value">{{ student.attendance_percentage }}%</div>
+        <div class="kpi-sub">Reported attendance</div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Semester</span><span class="kpi-dot muted" aria-hidden="true"></span></div>
+        <div class="kpi-value">{{ student.semester }}</div>
+        <div class="kpi-sub">Current semester</div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Eligibility</span><span class="kpi-dot {{ 'success' if student.eligible_next_sem == 'Eligible' else 'danger' }}" aria-hidden="true"></span></div>
+        <div class="kpi-value" style="font-size: 20px;">{{ student.eligible_next_sem }}</div>
+        <div class="kpi-sub">For the next semester</div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">CGPA comparison</h2>
+                <p class="card-sub">This student against department and college averages</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart"><canvas id="cgpaCompareChart" role="img" aria-label="Bar chart comparing student CGPA with department and college averages"></canvas></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Attendance comparison</h2>
+                <p class="card-sub">This student against department and college averages</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart"><canvas id="attendanceCompareChart" role="img" aria-label="Bar chart comparing student attendance with department and college averages"></canvas></div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2-1">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Performance indicators</h2>
+                <p class="card-sub">Progress against the maximum scale of each measure</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="meter-row">
+                <div class="meter-head"><span>CGPA</span><strong>{{ '%.2f'|format(student.cgpa) }} / 10</strong></div>
+                <div class="meter" role="img" aria-label="CGPA {{ '%.2f'|format(student.cgpa) }} out of 10">
+                    <span class="{{ 'success' if student.cgpa >= 8 else ('warning' if student.cgpa >= 4 else 'danger') }}" style="width: {{ [student.cgpa * 10, 100]|min }}%"></span>
+                </div>
+            </div>
+            <div class="meter-row">
+                <div class="meter-head"><span>Attendance</span><strong>{{ student.attendance_percentage }}% / 100%</strong></div>
+                <div class="meter" role="img" aria-label="Attendance {{ student.attendance_percentage }} percent">
+                    <span class="{{ 'danger' if student.attendance_percentage < 25 else ('warning' if student.attendance_percentage < 75 else 'success') }}" style="width: {{ [student.attendance_percentage, 100]|min }}%"></span>
+                </div>
+            </div>
+            <div class="meter-row">
+                <div class="meter-head"><span>Eligibility threshold (CGPA 4.0)</span><strong>{{ 'Met' if student.cgpa >= 4 else 'Not met' }}</strong></div>
+                <div class="meter" role="img" aria-label="Eligibility threshold">
+                    <span class="{{ 'success' if student.cgpa >= 4 else 'danger' }}" style="width: {{ [student.cgpa * 10, 100]|min }}%"></span>
+                </div>
+            </div>
+            <p class="section-note mt-16">
+                Department average CGPA is {{ '%.2f'|format(cohort.dept_cgpa) }} across {{ cohort.dept_count }} students; the college average is {{ '%.2f'|format(cohort.college_cgpa) }}.
+            </p>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div><h2 class="card-title">Record details</h2></div>
+        </div>
+        <div class="card-body">
+            <dl class="kv">
+                <dt>Student ID</dt><dd>{{ student.student_id }}</dd>
+                <dt>Department</dt><dd>{{ student.department }}</dd>
+                <dt>Semester</dt><dd>{{ student.semester }}</dd>
+                <dt>Enrolled</dt><dd>{{ student.enrollment_date or 'Not recorded' }}</dd>
+                <dt>Email</dt><dd>{{ student.email or 'Not recorded' }}</dd>
+                <dt>Phone</dt><dd>{{ student.phone or 'Not recorded' }}</dd>
+            </dl>
+            <p class="section-note mt-16">Contact details are visible only to administrative users of this application.</p>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="snpsu-profile-data" type="application/json">{{ chart_data|tojson }}</script>
+<script src="{{ url_for('static', filename='js/profile.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% from "components.html" import kpi, badge, empty, info_icon %}
+
+{% block title %}Dashboard · SNPSU{% endblock %}
+{% block breadcrumb %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1 class="page-title">Dashboard</h1>
+        <p class="page-sub">Overview of student academic performance, attendance and eligibility across the institution.</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-secondary" href="{{ url_for('reports') }}">View reports</a>
+        <a class="btn btn-primary" href="{{ url_for('add_student') }}">+ Add student</a>
+    </div>
+</div>
+
+{% if stats.total == 0 %}
+<div class="card">
+    {{ empty('No student data yet', 'Add the first student record to start building analytics.', url_for('add_student'), 'Add student') }}
+</div>
+{% else %}
+
+<div class="grid grid-4">
+    {{ kpi('Total students', stats.total, 'Across ' ~ stats.departments ~ ' departments', 'primary') }}
+    {{ kpi('Active students', stats.active, stats.active_rate ~ '% of enrolled students', 'success') }}
+    {{ kpi('Eligible students', stats.eligible, stats.eligible_rate ~ '% of enrolled students', 'success') }}
+    {{ kpi('Average CGPA', '%.2f'|format(stats.avg_cgpa), 'On a 0–10 scale', 'warning') }}
+</div>
+
+<div class="grid grid-2-1">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Semester performance</h2>
+                <p class="card-sub">Average CGPA and attendance for each semester with enrolled students</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart chart-lg"><canvas id="semesterChart" role="img" aria-label="Line and bar chart of average CGPA and attendance by semester"></canvas></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Student status</h2>
+                <p class="card-sub">Active and inactive records</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart"><canvas id="statusChart" role="img" aria-label="Doughnut chart of active and inactive students"></canvas></div>
+            <div class="kv mt-16">
+                <dt>Average attendance</dt>
+                <dd>{{ stats.avg_attendance }}%</dd>
+            </div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-3">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Department performance</h2>
+                <p class="card-sub">Average CGPA by department</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart"><canvas id="departmentChart" role="img" aria-label="Horizontal bar chart of average CGPA by department"></canvas></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Eligibility</h2>
+                <p class="card-sub">Eligibility for the next semester</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart"><canvas id="eligibilityChart" role="img" aria-label="Doughnut chart of eligibility distribution"></canvas></div>
+            <div class="kv mt-16">
+                <dt>Not eligible</dt>
+                <dd class="text-danger">{{ stats.not_eligible }}</dd>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Attendance spread</h2>
+                <p class="card-sub">Students grouped by attendance range</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart"><canvas id="attendanceChart" role="img" aria-label="Bar chart of attendance distribution"></canvas></div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2-1">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Department summary</h2>
+                <p class="card-sub">Comparative academic indicators by department</p>
+            </div>
+            <a class="link-arrow" href="{{ url_for('analytics') }}">Full analytics
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+        </div>
+        <div class="card-body tight">
+            <div class="table-wrap">
+                <table class="data">
+                    <thead>
+                        <tr>
+                            <th scope="col">Department</th>
+                            <th scope="col" class="num">Students</th>
+                            <th scope="col" class="num">Avg CGPA</th>
+                            <th scope="col" class="num">Attendance</th>
+                            <th scope="col" class="num">Eligible</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dept_rows %}
+                        <tr>
+                            <td class="strong">{{ row.department }}</td>
+                            <td class="num">{{ row.students }}</td>
+                            <td class="num">{{ '%.2f'|format(row.avg_cgpa) }}</td>
+                            <td class="num">{{ row.avg_attendance }}%</td>
+                            <td class="num">{{ row.eligible }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Students needing attention</h2>
+                <p class="card-sub">Inactive or not eligible under the documented rules</p>
+            </div>
+        </div>
+        <div class="card-body">
+            {% if attention %}
+            <ul class="list-clean">
+                {% for student in attention %}
+                <li class="attention-item">
+                    <div>
+                        <a class="attention-name" href="{{ url_for('student_profile', student_id=student.student_id) }}">{{ student.name }}</a>
+                        <div class="attention-meta">{{ student.student_id }} · {{ student.department }} · Sem {{ student.semester }}</div>
+                    </div>
+                    <div class="badge-row">
+                        {% if student.status == 'Inactive' %}{{ badge('Inactive', 'danger') }}{% endif %}
+                        {% if student.eligible_next_sem == 'Not Eligible' %}{{ badge('Not eligible', 'danger') }}{% endif %}
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="section-note">No students currently match the attention criteria.</p>
+            {% endif %}
+            <div class="insight mt-16">
+                {{ info_icon() }}
+                <div>
+                    <strong>Rule-based flags.</strong> Inactive means attendance below 25%. Not eligible means CGPA below 4.0. These are the same thresholds used when records are created.
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script id="snpsu-dashboard-data" type="application/json">{{ chart_data|tojson }}</script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

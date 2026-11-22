@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "components.html" import empty, info_icon %}
+
+{% block title %}Spark Charts · SNPSU{% endblock %}
+{% block breadcrumb %}Spark Charts{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1 class="page-title">Spark Charts</h1>
+        <p class="page-sub">Run the existing batch chart pipeline and inspect its output alongside live aggregates from the same MongoDB collection.</p>
+    </div>
+    <div class="page-actions">
+        <button class="btn btn-secondary" type="button" data-spark-generate="fast">Quick generate</button>
+        <button class="btn btn-primary" type="button" data-spark-generate="spark">Full Spark generate</button>
+    </div>
+</div>
+
+<div id="sparkStatus" class="spark-status" role="status" aria-live="polite">
+    <span class="muted">Ready. Charts below reflect the current database contents.</span>
+</div>
+
+<div class="grid grid-2-1 mb-16">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Live analytical views</h2>
+                <p class="card-sub">Rendered from <code>/spark-charts/data</code> using Chart.js</p>
+            </div>
+            <label class="switch-label">
+                <input type="checkbox" id="liveToggle">
+                <span>Live updates</span>
+            </label>
+        </div>
+        <div class="card-body">
+            <div class="grid grid-2">
+                <div>
+                    <h3 class="mini-title">Department performance</h3>
+                    <div class="chart chart-sm"><canvas id="sparkDeptChart" role="img" aria-label="Department average CGPA and student count"></canvas></div>
+                </div>
+                <div>
+                    <h3 class="mini-title">Student status</h3>
+                    <div class="chart chart-sm"><canvas id="sparkStatusChart" role="img" aria-label="Active and inactive distribution"></canvas></div>
+                </div>
+                <div>
+                    <h3 class="mini-title">Eligibility</h3>
+                    <div class="chart chart-sm"><canvas id="sparkEligibilityChart" role="img" aria-label="Eligibility distribution"></canvas></div>
+                </div>
+                <div>
+                    <h3 class="mini-title">Semester trend</h3>
+                    <div class="chart chart-sm"><canvas id="sparkSemesterChart" role="img" aria-label="Semester performance trend"></canvas></div>
+                </div>
+            </div>
+            <div class="mt-16">
+                <h3 class="mini-title">Attendance vs CGPA</h3>
+                <div class="chart"><canvas id="sparkScatterChart" role="img" aria-label="Scatter plot of attendance against CGPA"></canvas></div>
+            </div>
+        </div>
+    </section>
+
+    <div class="stack">
+        <section class="card">
+            <div class="card-header"><h2 class="card-title">Generation controls</h2></div>
+            <div class="card-body">
+                <p class="section-note mb-16">
+                    Quick generation uses pandas and PyMongo. Full Spark generation uses the existing
+                    <code>spark-submit</code> pipeline and falls back to an in-process run if needed.
+                </p>
+                <div class="insight">
+                    {{ info_icon() }}
+                    <div>Batch charts are written to <code>static/images/spark</code> and appear in the gallery below.</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-header"><h2 class="card-title">Run log</h2></div>
+            <div class="card-body">
+                <pre class="log-panel" id="sparkLog" aria-label="Spark generation log">No recent generation activity.</pre>
+            </div>
+        </section>
+    </div>
+</div>
+
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Generated chart files</h2>
+            <p class="card-sub">{{ images|length }} PNG chart{{ '' if images|length == 1 else 's' }} in the output directory</p>
+        </div>
+    </div>
+    <div class="card-body">
+        {% if images %}
+        <div class="thumb-grid">
+            {% for image in images %}
+            <figure class="thumb">
+                <a href="{{ image.url }}" target="_blank" rel="noopener">
+                    <img src="{{ image.url }}" alt="Generated chart: {{ image.name }}" loading="lazy">
+                </a>
+                <figcaption title="{{ image.name }}">{{ image.name }}</figcaption>
+            </figure>
+            {% endfor %}
+        </div>
+        {% else %}
+        {{ empty('No generated charts yet', 'Run quick generation to create the first batch of PNG charts.', none, '') }}
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/spark.js') }}"></script>
+{% endblock %}

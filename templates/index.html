@@ -1,0 +1,15 @@
+{# Compatibility template. The canonical home page is /dashboard. #}
+{% extends "base.html" %}
+
+{% block title %}SNPSU{% endblock %}
+{% block breadcrumb %}Home{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="empty">
+        <h3>SNPSU</h3>
+        <p>The application home page is now the analytics dashboard.</p>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard') }}">Open dashboard</a>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*~
+
+# Environment variables
+.env
+
+# Logs
+logs/
+*.log
+
+# Local MongoDB data directory
+.data/
+
+# Generated charts (committed as they are part of the demo)
+# static/images/spark/*.png
+
+# Spark and MongoDB binaries (portable installs)
+.tools/
+
+# Packages
+# pip freeze > requirements.txt

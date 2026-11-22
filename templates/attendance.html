@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "components.html" import kpi, empty, badge, info_icon %}
+
+{% block title %}Attendance · SNPSU{% endblock %}
+{% block breadcrumb %}Attendance{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1 class="page-title">Attendance</h1>
+        <p class="page-sub">Attendance distribution, department and semester patterns, and students below the inactivity threshold.</p>
+    </div>
+</div>
+
+{% if stats.total == 0 %}
+<div class="card">
+    {{ empty('No attendance data', 'Attendance figures appear here once student records are available.', url_for('add_student'), 'Add student') }}
+</div>
+{% else %}
+
+<div class="grid grid-4">
+    {{ kpi('Average attendance', stats.avg ~ '%', 'Across ' ~ stats.total ~ ' students', 'primary') }}
+    {{ kpi('At or above 75%', stats.above_75, 'Strong attendance range', 'success') }}
+    {{ kpi('Between 25% and 75%', stats.mid, 'Monitor range', 'warning') }}
+    {{ kpi('Below 25%', stats.below_25, 'Recorded as inactive', 'danger') }}
+</div>
+
+<div class="grid grid-2-1">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Attendance distribution</h2>
+                <p class="card-sub">Number of students in each attendance band</p>
+            </div>
+        </div>
+        <div class="card-body"><div class="chart chart-lg"><canvas id="attendanceDistChart" role="img" aria-label="Bar chart of attendance distribution"></canvas></div></div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Low attendance</h2>
+                <p class="card-sub">Students below the 25% threshold</p>
+            </div>
+        </div>
+        <div class="card-body">
+            {% if low_students %}
+            <ul class="list-clean">
+                {% for student in low_students[:8] %}
+                <li class="attention-item">
+                    <div>
+                        <a class="attention-name" href="{{ url_for('student_profile', student_id=student.student_id) }}">{{ student.name }}</a>
+                        <div class="attention-meta">{{ student.student_id }} · {{ student.department }}</div>
+                    </div>
+                    {{ badge(student.attendance_percentage ~ '%', 'danger') }}
+                </li>
+                {% endfor %}
+            </ul>
+            {% if low_students|length > 8 %}
+            <p class="section-note mt-16">Showing 8 of {{ low_students|length }} students. Open the <a href="{{ url_for('view_students') }}">students list</a> for all records.</p>
+            {% endif %}
+            {% else %}
+            <p class="section-note">No students are below the attendance threshold.</p>
+            {% endif %}
+            <div class="insight mt-16">
+                {{ info_icon() }}
+                <div><strong>Documented rule.</strong> Attendance below 25% sets status to Inactive. This threshold is applied when records are created or edited.</div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Department attendance</h2>
+                <p class="card-sub">Average attendance by department</p>
+            </div>
+        </div>
+        <div class="card-body"><div class="chart"><canvas id="deptAttendanceChart" role="img" aria-label="Horizontal bar chart of attendance by department"></canvas></div></div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Semester attendance</h2>
+                <p class="card-sub">Average attendance by current semester</p>
+            </div>
+        </div>
+        <div class="card-body"><div class="chart"><canvas id="semesterAttendanceChart" role="img" aria-label="Line chart of attendance by semester"></canvas></div></div>
+    </section>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script id="snpsu-attendance-data" type="application/json">{{ chart_data|tojson }}</script>
+<script src="{{ url_for('static', filename='js/attendance.js') }}"></script>
+{% endblock %}
