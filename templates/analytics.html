@@ -83,6 +83,28 @@
     <section class="card">
         <div class="card-header">
             <div>
+                <h2 class="card-title">CGPA histogram</h2>
+                <p class="card-sub">Twenty half-point bands expose the full performance spread</p>
+            </div>
+        </div>
+        <div class="card-body"><div class="chart chart-lg"><canvas id="cgpaHistogramChart" role="img" aria-label="Histogram of CGPA in half-point bands"></canvas></div></div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Performance mix</h2>
+                <p class="card-sub">High, average and low cohorts in the current scope</p>
+            </div>
+        </div>
+        <div class="card-body"><div class="chart chart-lg"><canvas id="cohortMixChart" role="img" aria-label="Horizontal bar chart of performance cohorts"></canvas></div></div>
+    </section>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
                 <h2 class="card-title">Attendance vs CGPA</h2>
                 <p class="card-sub">Each point is one student; colour reflects recorded status</p>
             </div>
@@ -98,7 +120,7 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="chart"><canvas id="eligibilityChart" role="img" aria-label="Doughnut chart of eligibility distribution"></canvas></div>
+            <div class="chart"><canvas id="eligibilityChart" role="img" aria-label="Stacked bar chart of eligibility distribution"></canvas></div>
             <div class="insight mt-16">
                 {{ info_icon() }}
                 <div><strong>Correlation coefficient</strong> between attendance and CGPA in this scope: <strong>{{ insights.correlation }}</strong>. This is a descriptive measure, not a causal finding.</div>
@@ -171,10 +193,63 @@
     </section>
 </div>
 
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">CGPA distribution by department</h2>
+                <p class="card-sub">Violin plot with box and mean markers; wider sections hold more students</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="violinCgpaChart" class="chart chart-lg" role="img" aria-label="Violin plot of CGPA by department"></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Attendance distribution by department</h2>
+                <p class="card-sub">Violin plot showing the full attendance spread for each department</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="violinAttendanceChart" class="chart chart-lg" role="img" aria-label="Violin plot of attendance by department"></div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Box plot by performance cohort</h2>
+                <p class="card-sub">Median and quartiles for the three CGPA cohorts</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="boxCohortChart" class="chart chart-lg" role="img" aria-label="Box plot of CGPA by performance cohort"></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Department × semester heatmap</h2>
+                <p class="card-sub">Average CGPA for each department and semester combination</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="heatmapChart" class="chart chart-lg" role="img" aria-label="Heatmap of average CGPA by department and semester"></div>
+        </div>
+    </section>
+</div>
+
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script id="snpsu-analytics-data" type="application/json">{{ chart_data|tojson }}</script>
+<script src="{{ url_for('static', filename='js/plotly.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
 {% endblock %}

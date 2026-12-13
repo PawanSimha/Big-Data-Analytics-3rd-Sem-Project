@@ -17,7 +17,23 @@ MONGO_URI = os.environ.get('MONGO_URI', 'mongodb://localhost:27017/bigdata')
 DB_NAME = os.environ.get('MONGO_DB_NAME', 'bigdata')
 COLLECTION_NAME = 'students'
 
+# Sentinel used by the Data Explorer to request the curated import order
+# (MCA first) instead of a plain field sort.
+CURATED_SORT = 'record_order'
+
 _client = None
+
+
+def normalize_name(value):
+    """Return a student name as one uppercased display string."""
+    if value is None:
+        return ''
+    try:
+        if value != value:  # NaN and pd.NA
+            return ''
+    except (TypeError, ValueError):
+        pass
+    return ' '.join(str(value).split()).upper()
 
 
 def get_client():
@@ -48,7 +64,7 @@ def init_database():
         sample_students = [
             {
                 'student_id': 'CS2023001',
-                'name': 'John Doe',
+                'name': 'JOHN DOE',
                 'department': 'Computer Science',
                 'semester': 3,
                 'cgpa': 8.5,
@@ -62,7 +78,7 @@ def init_database():
             },
             {
                 'student_id': 'CS2023002',
-                'name': 'Jane Smith',
+                'name': 'JANE SMITH',
                 'department': 'Computer Science',
                 'semester': 3,
                 'cgpa': 7.8,
@@ -76,7 +92,7 @@ def init_database():
             },
             {
                 'student_id': 'CS2023003',
-                'name': 'Bob Wilson',
+                'name': 'BOB WILSON',
                 'department': 'Computer Science',
                 'semester': 3,
                 'cgpa': 3.2,
@@ -90,7 +106,7 @@ def init_database():
             },
             {
                 'student_id': 'IT2023001',
-                'name': 'Alice Brown',
+                'name': 'ALICE BROWN',
                 'department': 'Information Technology',
                 'semester': 4,
                 'cgpa': 9.1,
@@ -104,7 +120,7 @@ def init_database():
             },
             {
                 'student_id': 'IT2023002',
-                'name': 'Mike Davis',
+                'name': 'MIKE DAVIS',
                 'department': 'Information Technology',
                 'semester': 4,
                 'cgpa': 3.8,
@@ -126,7 +142,15 @@ def _serialize(doc):
         return None
     result = dict(doc)
     result['_id'] = str(result.get('_id', ''))
+    if 'name' in result:
+        result['name'] = normalize_name(result['name'])
     return result
+
+
+def _record_rank(doc):
+    """Return the numeric part of an MG-style ID, or a large fallback."""
+    match = re.match(r'^MG(\d+)$', str(doc.get('_id', '')))
+    return int(match.group(1)) if match else 10 ** 9
 
 
 def _build_query(department=None, semester=None, status=None, eligibility=None,
@@ -209,10 +233,12 @@ def update_student(student_id, changes):
 
 
 def find_students(department=None, semester=None, status=None, eligibility=None,
-                  search=None, q=None, limit=None, skip=None):
+                  search=None, q=None, limit=None, skip=None,
+                  sort_field=None, sort_dir='asc'):
     """Return student dicts matching the supplied filters.
 
     The original signature (department, semester, status) remains compatible.
+    ``sort_field`` is applied only when the caller has already whitelisted it.
     """
     coll = get_collection()
     query = _build_query(
@@ -224,11 +250,23 @@ def find_students(department=None, semester=None, status=None, eligibility=None,
         q=q
     )
 
-    cursor = coll.find(query).sort([
-        ('department', 1),
-        ('semester', 1),
-        ('cgpa', -1)
-    ])
+    if sort_field == CURATED_SORT:
+        # MG01 … MG9 do not sort correctly as strings, so rank numerically.
+        docs = [_serialize(doc) for doc in coll.find(query)]
+        docs.sort(key=_record_rank)
+        start = int(skip) if skip else 0
+        end = start + int(limit) if limit else None
+        return docs[start:end]
+
+    if sort_field:
+        direction = -1 if str(sort_dir).lower() == 'desc' else 1
+        cursor = coll.find(query).sort(sort_field, direction)
+    else:
+        cursor = coll.find(query).sort([
+            ('department', 1),
+            ('semester', 1),
+            ('cgpa', -1)
+        ])
 
     if skip:
         cursor = cursor.skip(int(skip))

@@ -77,16 +77,28 @@
 <div class="grid grid-3">
     <section class="card">
         <div class="card-header"><h2 class="card-title">Status distribution</h2></div>
-        <div class="card-body"><div class="chart"><canvas id="reportStatusChart" role="img" aria-label="Doughnut chart of student status"></canvas></div></div>
+        <div class="card-body"><div class="chart"><canvas id="reportStatusChart" role="img" aria-label="Stacked bar chart of student status"></canvas></div></div>
     </section>
     <section class="card">
         <div class="card-header"><h2 class="card-title">Eligibility</h2></div>
-        <div class="card-body"><div class="chart"><canvas id="reportEligibilityChart" role="img" aria-label="Doughnut chart of eligibility"></canvas></div></div>
+        <div class="card-body"><div class="chart"><canvas id="reportEligibilityChart" role="img" aria-label="Stacked bar chart of eligibility"></canvas></div></div>
     </section>
     <section class="card">
         <div class="card-header"><h2 class="card-title">Department CGPA</h2></div>
         <div class="card-body"><div class="chart"><canvas id="reportDeptChart" role="img" aria-label="Bar chart of average CGPA by department"></canvas></div></div>
     </section>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Performance cohorts by department</h2>
+            <p class="card-sub">Stacked counts for high, average and low CGPA groups</p>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="chart chart-lg"><canvas id="reportCohortChart" role="img" aria-label="Stacked bar chart of performance cohorts by department"></canvas></div>
+    </div>
 </div>
 
 <div class="grid grid-2-1">

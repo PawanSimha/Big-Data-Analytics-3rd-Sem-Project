@@ -20,7 +20,11 @@
         slate: "#64748B",
         grid: "#EEF2F7",
         border: "#E2E8F0",
-        ink: "#172033"
+        ink: "#172033",
+        high: "#2563EB",
+        average: "#D97706",
+        low: "#B42318",
+        violet: "#7C3AED"
     };
 
     Chart.defaults.font.family = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -81,12 +85,30 @@
         }
     }
 
+    function plotlyLayout(extra) {
+        return Object.assign({
+            paper_bgcolor: "rgba(0,0,0,0)",
+            plot_bgcolor: "rgba(0,0,0,0)",
+            font: {
+                family: Chart.defaults.font.family,
+                size: 12,
+                color: palette.slate
+            },
+            margin: { l: 55, r: 20, t: 30, b: 55 },
+            legend: { orientation: "h", y: 1.12, x: 0 },
+            hovermode: "closest",
+            autosize: true
+        }, extra || {});
+    }
+
     window.SNPSU = {
         ready: true,
         palette: palette,
         valueAxis: valueAxis,
         categoryAxis: categoryAxis,
         make: make,
-        readJson: readJson
+        readJson: readJson,
+        plotlyLayout: plotlyLayout,
+        plotlyConfig: { responsive: true, displaylogo: false, displayModeBar: false }
     };
 })();

@@ -7,6 +7,7 @@
     if (!data) return;
 
     var P = SNPSU.palette;
+    var seriesColors = [P.high, P.violet, P.average, P.primary, P.success, P.slate, P.low];
 
     SNPSU.make("cgpaDistChart", {
         type: "bar",
@@ -15,12 +16,7 @@
             datasets: [{
                 label: "Students",
                 data: data.cgpa_dist.values,
-                backgroundColor: data.cgpa_dist.labels.map(function (label) {
-                    if (label.indexOf("Below") === 0) return P.danger;
-                    if (label.indexOf("4") === 0 || label.indexOf("5") === 0) return P.warning;
-                    if (label.indexOf("8") === 0 || label.indexOf("9") === 0) return P.success;
-                    return P.primary;
-                }),
+                backgroundColor: [P.low, P.average, P.primary, P.success],
                 borderRadius: 4
             }]
         },
@@ -28,6 +24,29 @@
             plugins: { legend: { display: false } },
             scales: {
                 x: SNPSU.categoryAxis({ ticks: { color: P.ink, font: { size: 10.5 } } }),
+                y: SNPSU.valueAxis({ ticks: { precision: 0 } })
+            }
+        }
+    });
+
+    SNPSU.make("cgpaHistogramChart", {
+        type: "bar",
+        data: {
+            labels: data.cgpa_histogram.labels,
+            datasets: [{
+                label: "Students",
+                data: data.cgpa_histogram.values,
+                backgroundColor: P.violet,
+                borderRadius: 3,
+                maxBarThickness: 26
+            }]
+        },
+        options: {
+            plugins: { legend: { display: false } },
+            scales: {
+                x: SNPSU.categoryAxis({
+                    ticks: { color: P.slate, maxRotation: 50, minRotation: 35, font: { size: 9 } }
+                }),
                 y: SNPSU.valueAxis({ ticks: { precision: 0 } })
             }
         }
@@ -63,13 +82,40 @@
         }
     });
 
+    SNPSU.make("cohortMixChart", {
+        type: "bar",
+        data: {
+            labels: data.cohorts.labels,
+            datasets: [{
+                label: "Students",
+                data: data.cohorts.values,
+                backgroundColor: [P.high, P.average, P.low],
+                borderRadius: 4
+            }]
+        },
+        options: {
+            indexAxis: "y",
+            plugins: { legend: { display: false } },
+            scales: {
+                x: SNPSU.valueAxis({ ticks: { precision: 0 } }),
+                y: SNPSU.categoryAxis({ ticks: { color: P.ink } })
+            }
+        }
+    });
+
     SNPSU.make("scatterChart", {
         type: "scatter",
         data: {
             datasets: [{
                 label: "Students",
                 data: data.scatter.map(function (p) {
-                    return { x: p.attendance, y: p.cgpa, name: p.name, dept: p.department, status: p.status };
+                    return {
+                        x: p.attendance,
+                        y: p.cgpa,
+                        name: p.name,
+                        dept: p.department,
+                        status: p.status
+                    };
                 }),
                 pointRadius: 5,
                 pointHoverRadius: 7,
@@ -112,20 +158,38 @@
         }
     });
 
+    var eligibilityTotal = data.eligibility.values.reduce(function (sum, value) { return sum + value; }, 0);
     SNPSU.make("eligibilityChart", {
-        type: "doughnut",
+        type: "bar",
         data: {
             labels: data.eligibility.labels,
-            datasets: [{
-                data: data.eligibility.values,
-                backgroundColor: [P.success, P.danger],
-                borderWidth: 0,
-                hoverOffset: 4
-            }]
+            datasets: data.eligibility.labels.map(function (label, index) {
+                return {
+                    label: label,
+                    data: [data.eligibility.values[index]],
+                    backgroundColor: index === 0 ? P.success : P.low,
+                    borderRadius: 4
+                };
+            })
         },
         options: {
-            cutout: "68%",
-            plugins: { legend: { position: "bottom" } }
+            indexAxis: "y",
+            plugins: {
+                legend: { position: "bottom" },
+                tooltip: {
+                    callbacks: {
+                        label: function (ctx) {
+                            var share = eligibilityTotal
+                                ? Math.round((ctx.parsed.x / eligibilityTotal) * 100) : 0;
+                            return ctx.dataset.label + ": " + ctx.parsed.x + " (" + share + "%)";
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: SNPSU.valueAxis({ stacked: true, ticks: { precision: 0 } }),
+                y: SNPSU.categoryAxis({ stacked: true, ticks: { color: P.ink } })
+            }
         }
     });
 
@@ -173,4 +237,72 @@
             }
         }
     });
+
+    if (typeof Plotly === "undefined" || !data.plotly) return;
+    var plot = data.plotly;
+
+    function violinTraces(values, metric) {
+        return plot.departments.map(function (department, index) {
+            var color = seriesColors[index % seriesColors.length];
+            var trace = {
+                type: "violin",
+                name: department,
+                y: values[index],
+                box: { visible: true },
+                meanline: { visible: true },
+                points: false,
+                spanmode: "hard",
+                line: { color: color, width: 1 },
+                fillcolor: color + "44"
+            };
+            if (metric === "attendance") trace.x = values[index].map(function () { return department; });
+            return trace;
+        });
+    }
+
+    Plotly.newPlot("violinCgpaChart", violinTraces(plot.cgpa_by_department, "cgpa"),
+        SNPSU.plotlyLayout({
+            showlegend: false,
+            yaxis: { title: { text: "CGPA" }, range: [0, 10], gridcolor: P.grid, zeroline: false }
+        }), SNPSU.plotlyConfig);
+
+    Plotly.newPlot("violinAttendanceChart", violinTraces(plot.attendance_by_department, "attendance"),
+        SNPSU.plotlyLayout({
+            showlegend: false,
+            yaxis: { title: { text: "Attendance %" }, range: [0, 100], gridcolor: P.grid, zeroline: false }
+        }), SNPSU.plotlyConfig);
+
+    Plotly.newPlot("boxCohortChart", plot.cohorts.map(function (cohort, index) {
+        var values = plot.cgpa_by_cohort[index];
+        return {
+            type: "box",
+            name: cohort,
+            x: values.map(function () { return cohort; }),
+            y: values,
+            boxmean: true,
+            marker: { color: [P.low, P.average, P.high][index] },
+            fillcolor: [P.low, P.average, P.high][index] + "33"
+        };
+    }), SNPSU.plotlyLayout({
+        showlegend: false,
+        yaxis: { title: { text: "CGPA" }, range: [0, 10], gridcolor: P.grid, zeroline: false }
+    }), SNPSU.plotlyConfig);
+
+    Plotly.newPlot("heatmapChart", [{
+        type: "heatmap",
+        x: plot.semesters.map(function (semester) { return "Sem " + semester; }),
+        y: plot.departments,
+        z: plot.heatmap_cgpa,
+        colorscale: [
+            [0, "#EFF6FF"],
+            [0.5, "#93C5FD"],
+            [1, "#1D4ED8"]
+        ],
+        colorbar: { title: { text: "CGPA" } },
+        hovertemplate: "%{y} · %{x}<br>Average CGPA: %{z:.2f}<extra></extra>"
+    }], SNPSU.plotlyLayout({
+        yaxis: { autorange: "reversed" },
+        xaxis: { title: { text: "Semester" } },
+        margin: { l: 95, r: 20, t: 20, b: 55 }
+    }), SNPSU.plotlyConfig);
 })();

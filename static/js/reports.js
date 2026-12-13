@@ -8,39 +8,44 @@
 
     var P = SNPSU.palette;
 
-    SNPSU.make("reportStatusChart", {
-        type: "doughnut",
-        data: {
-            labels: data.status.labels,
-            datasets: [{
-                data: data.status.values,
-                backgroundColor: [P.success, P.danger],
-                borderWidth: 0,
-                hoverOffset: 4
-            }]
-        },
-        options: {
-            cutout: "68%",
-            plugins: { legend: { position: "bottom" } }
-        }
-    });
+    function stackedSplit(id, payload, colors) {
+        var total = payload.values.reduce(function (sum, value) { return sum + value; }, 0);
+        SNPSU.make(id, {
+            type: "bar",
+            data: {
+                labels: payload.labels,
+                datasets: payload.labels.map(function (label, index) {
+                    return {
+                        label: label,
+                        data: [payload.values[index]],
+                        backgroundColor: colors[index],
+                        borderRadius: 4
+                    };
+                })
+            },
+            options: {
+                indexAxis: "y",
+                plugins: {
+                    legend: { position: "bottom" },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                var share = total ? Math.round((ctx.parsed.x / total) * 100) : 0;
+                                return ctx.dataset.label + ": " + ctx.parsed.x + " (" + share + "%)";
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: SNPSU.valueAxis({ stacked: true, ticks: { precision: 0 } }),
+                    y: SNPSU.categoryAxis({ stacked: true, ticks: { color: P.ink } })
+                }
+            }
+        });
+    }
 
-    SNPSU.make("reportEligibilityChart", {
-        type: "doughnut",
-        data: {
-            labels: data.eligibility.labels,
-            datasets: [{
-                data: data.eligibility.values,
-                backgroundColor: [P.success, P.danger],
-                borderWidth: 0,
-                hoverOffset: 4
-            }]
-        },
-        options: {
-            cutout: "68%",
-            plugins: { legend: { position: "bottom" } }
-        }
-    });
+    stackedSplit("reportStatusChart", data.status, [P.success, P.low]);
+    stackedSplit("reportEligibilityChart", data.eligibility, [P.success, P.low]);
 
     SNPSU.make("reportDeptChart", {
         type: "bar",
@@ -58,6 +63,41 @@
             scales: {
                 x: SNPSU.categoryAxis({ ticks: { color: P.ink, font: { size: 10.5 } } }),
                 y: SNPSU.valueAxis({ max: 10 })
+            }
+        }
+    });
+
+    SNPSU.make("reportCohortChart", {
+        type: "bar",
+        data: {
+            labels: data.department_cohorts.labels,
+            datasets: [
+                {
+                    label: "High",
+                    data: data.department_cohorts.high,
+                    backgroundColor: P.high,
+                    stack: "cohorts"
+                },
+                {
+                    label: "Average",
+                    data: data.department_cohorts.average,
+                    backgroundColor: P.average,
+                    stack: "cohorts"
+                },
+                {
+                    label: "Low",
+                    data: data.department_cohorts.low,
+                    backgroundColor: P.low,
+                    stack: "cohorts"
+                }
+            ]
+        },
+        options: {
+            indexAxis: "y",
+            plugins: { legend: { position: "bottom" } },
+            scales: {
+                x: SNPSU.valueAxis({ stacked: true, ticks: { precision: 0 } }),
+                y: SNPSU.categoryAxis({ stacked: true, ticks: { color: P.ink } })
             }
         }
     });

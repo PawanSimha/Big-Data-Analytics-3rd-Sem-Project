@@ -86,4 +86,27 @@
             }
         }
     });
+
+    SNPSU.make("attendanceHistogramChart", {
+        type: "bar",
+        data: {
+            labels: data.attendance_histogram.labels,
+            datasets: [{
+                label: "Students",
+                data: data.attendance_histogram.values,
+                backgroundColor: P.violet,
+                borderRadius: 3,
+                maxBarThickness: 24
+            }]
+        },
+        options: {
+            plugins: { legend: { display: false } },
+            scales: {
+                x: SNPSU.categoryAxis({
+                    ticks: { color: P.slate, maxRotation: 50, minRotation: 35, font: { size: 9 } }
+                }),
+                y: SNPSU.valueAxis({ ticks: { precision: 0 } })
+            }
+        }
+    });
 })();

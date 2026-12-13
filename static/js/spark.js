@@ -75,34 +75,42 @@
         });
 
         SNPSU.make("sparkStatusChart", {
-            type: "doughnut",
+            type: "bar",
             data: {
                 labels: data.status.labels,
                 datasets: [{
+                    label: "Students",
                     data: data.status.counts,
-                    backgroundColor: [P.success, P.danger],
-                    borderWidth: 0
+                    backgroundColor: [P.success, P.low],
+                    borderRadius: 4
                 }]
             },
             options: {
-                cutout: "68%",
-                plugins: { legend: { position: "bottom" } }
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: SNPSU.categoryAxis(),
+                    y: SNPSU.valueAxis({ ticks: { precision: 0 } })
+                }
             }
         });
 
         SNPSU.make("sparkEligibilityChart", {
-            type: "doughnut",
+            type: "bar",
             data: {
                 labels: data.eligibility.labels,
                 datasets: [{
+                    label: "Students",
                     data: data.eligibility.counts,
-                    backgroundColor: [P.success, P.danger],
-                    borderWidth: 0
+                    backgroundColor: [P.success, P.low],
+                    borderRadius: 4
                 }]
             },
             options: {
-                cutout: "68%",
-                plugins: { legend: { position: "bottom" } }
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: SNPSU.categoryAxis(),
+                    y: SNPSU.valueAxis({ ticks: { precision: 0 } })
+                }
             }
         });
 

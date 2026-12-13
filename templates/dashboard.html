@@ -50,7 +50,7 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="chart"><canvas id="statusChart" role="img" aria-label="Doughnut chart of active and inactive students"></canvas></div>
+            <div class="chart"><canvas id="statusChart" role="img" aria-label="Stacked bar chart of active and inactive students"></canvas></div>
             <div class="kv mt-16">
                 <dt>Average attendance</dt>
                 <dd>{{ stats.avg_attendance }}%</dd>
@@ -80,7 +80,7 @@
             </div>
         </div>
         <div class="card-body">
-            <div class="chart"><canvas id="eligibilityChart" role="img" aria-label="Doughnut chart of eligibility distribution"></canvas></div>
+            <div class="chart"><canvas id="eligibilityChart" role="img" aria-label="Stacked bar chart of eligibility distribution"></canvas></div>
             <div class="kv mt-16">
                 <dt>Not eligible</dt>
                 <dd class="text-danger">{{ stats.not_eligible }}</dd>
@@ -97,6 +97,96 @@
         </div>
         <div class="card-body">
             <div class="chart"><canvas id="attendanceChart" role="img" aria-label="Bar chart of attendance distribution"></canvas></div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Performance is split across three cohorts</h2>
+                <p class="card-sub">High, average and low CGPA groups</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart chart-lg"><canvas id="cohortChart" role="img" aria-label="Bar chart of high, average and low performance cohorts"></canvas></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Cohorts by department</h2>
+                <p class="card-sub">Stacked student counts, sorted by average CGPA</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart chart-lg"><canvas id="departmentCohortChart" role="img" aria-label="Stacked bar chart of performance cohorts by department"></canvas></div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Top performers</h2>
+                <p class="card-sub">Highest CGPA; names shown in uppercase</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart chart-lg"><canvas id="leadersChart" role="img" aria-label="Horizontal bar chart of top performers"></canvas></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Students needing support</h2>
+                <p class="card-sub">Lowest CGPA; names shown in uppercase</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart chart-lg"><canvas id="laggardsChart" role="img" aria-label="Horizontal bar chart of lowest performing students"></canvas></div>
+        </div>
+    </section>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">CGPA histogram</h2>
+                <p class="card-sub">Half-point bands show the full spread, not a single narrow peak</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="chart chart-lg"><canvas id="cgpaHistogramChart" role="img" aria-label="Histogram of CGPA in half-point bands"></canvas></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Reading the spread</h2>
+                <p class="card-sub">How the demonstration cohorts map to the documented rules</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="insight">
+                {{ info_icon('success') }}
+                <div><strong>High:</strong> CGPA 8.5 and above. These students are typically above 75% attendance.</div>
+            </div>
+            <div class="insight">
+                {{ info_icon('warning') }}
+                <div><strong>Average:</strong> CGPA 4.0–8.4. This is the largest group and still eligible for the next semester.</div>
+            </div>
+            <div class="insight">
+                {{ info_icon('danger') }}
+                <div><strong>Low:</strong> CGPA below 4.0. The same records drive the “Not Eligible” count in the status chart.</div>
+            </div>
+            <p class="section-note mt-16">Academic numbers are deterministic demonstration values. Names, departments and USNs come from the workbook.</p>
         </div>
     </section>
 </div>

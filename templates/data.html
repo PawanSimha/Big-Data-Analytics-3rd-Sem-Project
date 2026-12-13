@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% from "components.html" import status_badge, eligibility_badge, empty, kpi %}
+
+{% block title %}Data Explorer · SNPSU{% endblock %}
+{% block breadcrumb %}Data Explorer{% endblock %}
+
+{% macro page_link(number, label=None) -%}
+<a class="{% if number == pagination.page %}pg active{% else %}pg{% endif %}" href="{{ url_for('data_explorer', q=filters.q, department=filters.department, semester=filters.semester, status=filters.status, eligibility=filters.eligibility, sort=sort_field, dir=sort_dir, per_page=pagination.per_page, page=number) }}" {% if number == pagination.page %}aria-current="page"{% endif %}>{{ label or number }}</a>
+{%- endmacro %}
+
+{% macro sort_link(key, label) -%}
+{% set next_dir = 'desc' if sort_field == key and sort_dir == 'asc' else 'asc' %}
+<a class="sort-link {% if sort_field == key %}sorted{% endif %}" href="{{ url_for('data_explorer', q=filters.q, department=filters.department, semester=filters.semester, status=filters.status, eligibility=filters.eligibility, sort=key, dir=next_dir, per_page=pagination.per_page) }}">{{ label }}<span class="sort-arrow" aria-hidden="true">{% if sort_field == key %}{{ '↓' if sort_dir == 'desc' else '↑' }}{% else %}↕{% endif %}</span></a>
+{%- endmacro %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <p class="page-eyebrow">Data explorer</p>
+        <h1 class="page-title">Record table</h1>
+        <p class="page-sub">Every stored field, straight from the collection. Search, sort and inspect the real records the dashboards are built from.</p>
+    </div>
+    <div class="page-actions">
+        <button class="btn btn-secondary" type="button" data-reveal-contact aria-pressed="false">Reveal contact fields</button>
+    </div>
+</div>
+
+<div class="alert alert-info" role="note">
+    <span aria-hidden="true">&#9432;</span>
+    <span><strong>About this data:</strong> Student ID, name and department come from <code>students data.xlsx</code>. Semester, CGPA, attendance, status, eligibility, enrolment date and contact details are demonstration values. Mongo IDs run from <code>MG01</code> in MCA-first import order.</span>
+</div>
+
+<section class="grid grid-3 data-summary" aria-label="Collection summary">
+    {{ kpi('Records in view', pagination.total, 'Matching the active filters', 'primary') }}
+    {{ kpi('Stored fields', fields|length, 'Columns exposed in this table', 'info') }}
+    {{ kpi('Departments', departments|length, 'Distinct values in the collection', 'success') }}
+</section>
+
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Student documents</h2>
+            <p class="card-sub">Source: {{ database_name }}.{{ collection_name }} · ordered by {{ order_label }}</p>
+        </div>
+        <span class="source-chip"><span class="source-dot" aria-hidden="true"></span> Live MongoDB</span>
+    </div>
+
+    <div class="card-body pad-sm">
+        <form class="filters" method="get" action="{{ url_for('data_explorer') }}" role="search">
+            <div class="field search">
+                <label for="q">Search</label>
+                <input class="input" id="q" name="q" type="search" value="{{ filters.q }}" placeholder="Name or student ID" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="department">Department</label>
+                <select class="input" id="department" name="department">
+                    <option value="">All departments</option>
+                    {% for dept in departments %}
+                    <option value="{{ dept }}" {% if filters.department == dept %}selected{% endif %}>{{ dept }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="semester">Semester</label>
+                <select class="input" id="semester" name="semester">
+                    <option value="">All semesters</option>
+                    {% for sem in semesters %}
+                    <option value="{{ sem }}" {% if filters.semester == sem|string %}selected{% endif %}>{{ sem }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="status">Status</label>
+                <select class="input" id="status" name="status">
+                    <option value="">All statuses</option>
+                    <option value="Active" {% if filters.status == 'Active' %}selected{% endif %}>Active</option>
+                    <option value="Inactive" {% if filters.status == 'Inactive' %}selected{% endif %}>Inactive</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="eligibility">Eligibility</label>
+                <select class="input" id="eligibility" name="eligibility">
+                    <option value="">All eligibility</option>
+                    <option value="Eligible" {% if filters.eligibility == 'Eligible' %}selected{% endif %}>Eligible</option>
+                    <option value="Not Eligible" {% if filters.eligibility == 'Not Eligible' %}selected{% endif %}>Not Eligible</option>
+                </select>
+            </div>
+            <div class="field field-compact">
+                <label for="per_page">Rows</label>
+                <select class="input" id="per_page" name="per_page" data-auto-submit>
+                    {% for size in [12, 25, 50, 100] %}
+                    <option value="{{ size }}" {% if pagination.per_page == size %}selected{% endif %}>{{ size }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filters-actions">
+                <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+                <a class="btn btn-ghost btn-sm" href="{{ url_for('data_explorer') }}">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    {% if students %}
+    <div class="table-wrap data-table-wrap">
+        <table class="data data-explorer-table">
+            <caption class="sr-only">Stored student documents with all fields</caption>
+            <thead>
+                <tr>
+                    {% for field in fields %}
+                    <th scope="col" class="{% if field.numeric %}num{% endif %}">
+                        {{ sort_link(field.key, field.label) }}
+                    </th>
+                    {% endfor %}
+                    <th scope="col" class="actions">Record</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for student in students %}
+                <tr>
+                    {% for field in fields %}
+                    {% set value = student.get(field.key, '') %}
+                    <td class="{% if field.numeric %}num{% endif %}{% if field.sensitive %} sensitive-cell{% endif %}">
+                        {% if field.key == 'status' %}
+                            {{ status_badge(value) }}
+                        {% elif field.key == 'eligible_next_sem' %}
+                            {{ eligibility_badge(value) }}
+                        {% elif field.sensitive and value %}
+                            <span class="contact-value" data-value="{{ value }}" aria-label="Hidden contact value">••••••••</span>
+                        {% elif field.key in ['cgpa', 'attendance_percentage'] and value is number %}
+                            {{ '%.2f'|format(value) }}
+                        {% elif field.key == '_id' %}
+                            <span class="mono muted">{{ value }}</span>
+                        {% elif value is none or value == '' %}
+                            <span class="muted">—</span>
+                        {% else %}
+                            {{ value }}
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="actions">
+                        <button class="btn-icon" type="button" data-inspect="{{ loop.index0 }}" aria-label="Inspect record {{ student.student_id }}">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card-footer data-footer">
+        <span>Showing {{ (pagination.page - 1) * pagination.per_page + 1 }}–{{ (pagination.page - 1) * pagination.per_page + students|length }} of {{ pagination.total }} records</span>
+        <nav class="pager" aria-label="Record table pages">
+            {% if pagination.page > 1 %}{{ page_link(pagination.page - 1, '‹') }}{% endif %}
+            {% for number in range(1, pagination.pages + 1) %}
+                {% if number == 1 or number == pagination.pages or (number - pagination.page)|abs <= 1 %}
+                    {{ page_link(number) }}
+                {% elif number == 2 and pagination.page > 3 %}
+                    <span class="pg-gap" aria-hidden="true">…</span>
+                {% elif number == pagination.pages - 1 and pagination.page < pagination.pages - 2 %}
+                    <span class="pg-gap" aria-hidden="true">…</span>
+                {% endif %}
+            {% endfor %}
+            {% if pagination.page < pagination.pages %}{{ page_link(pagination.page + 1, '›') }}{% endif %}
+        </nav>
+    </div>
+    {% else %}
+    <div class="card-body">
+        {{ empty('No matching records', 'No stored documents match the current filters. Reset the filters to see the full collection.', url_for('data_explorer'), 'Clear filters') }}
+    </div>
+    {% endif %}
+</section>
+
+<p class="data-note">Contact values are masked by default. Use <strong>Reveal contact fields</strong> to display them, or the eye control on a row to inspect the complete stored document.</p>
+
+<script id="snpsu-raw-data" type="application/json">{{ students | tojson }}</script>
+
+<div class="inspect-backdrop" data-inspect-close hidden></div>
+<aside class="inspect-panel" data-inspect-panel aria-labelledby="inspect-title" aria-hidden="true" hidden>
+    <div class="inspect-header">
+        <div>
+            <p class="page-eyebrow">Stored document</p>
+            <h2 id="inspect-title">Record detail</h2>
+        </div>
+        <button class="icon-btn" type="button" data-inspect-close aria-label="Close record detail">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+    </div>
+    <div class="inspect-body">
+        <pre class="inspect-json" data-inspect-json></pre>
+    </div>
+</aside>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/data.js') }}"></script>
+{% endblock %}

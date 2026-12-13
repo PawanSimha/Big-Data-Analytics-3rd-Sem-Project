@@ -13,6 +13,7 @@ import subprocess
 import threading
 from datetime import datetime
 from math import isnan
+from time import monotonic
 
 import pandas as pd
 from flask import (
@@ -33,6 +34,7 @@ from database import (
     COLLECTION_NAME,
     DB_NAME,
     count_students,
+    CURATED_SORT,
     delete_student as delete_student_doc,
     find_students,
     get_data_quality,
@@ -42,6 +44,7 @@ from database import (
     get_students_dataframe,
     init_database,
     insert_student,
+    normalize_name,
     student_id_exists,
     update_student
 )
@@ -62,6 +65,36 @@ MIN_ATTENDANCE = 25.0
 SUPPORTED_SEMESTERS = tuple(range(1, 9))
 PER_PAGE = 12
 
+# Single-admin access. Override both values with environment variables outside
+# local development; the defaults match the account supplied for this build.
+ADMIN_USERNAME = os.environ.get('ADMIN_USERNAME', 'pawan.simha')
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'pawan.simha')
+AUTH_SESSION_KEY = 'snpsu_authenticated'
+LOGIN_ATTEMPTS_KEY = 'snpsu_login_attempts'
+LOGIN_WINDOW_KEY = 'snpsu_login_window'
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_WINDOW_SECONDS = 60
+
+# Fields exposed by the Data Explorer, in display order. Contact fields are
+# flagged so the table can mask them until the admin explicitly reveals them.
+RAW_FIELDS = (
+    {'key': 'student_id', 'label': 'Student ID', 'numeric': False, 'sensitive': False},
+    {'key': 'name', 'label': 'Name', 'numeric': False, 'sensitive': False},
+    {'key': 'department', 'label': 'Department', 'numeric': False, 'sensitive': False},
+    {'key': 'semester', 'label': 'Semester', 'numeric': True, 'sensitive': False},
+    {'key': 'cgpa', 'label': 'CGPA', 'numeric': True, 'sensitive': False},
+    {'key': 'attendance_percentage', 'label': 'Attendance %', 'numeric': True, 'sensitive': False},
+    {'key': 'status', 'label': 'Status', 'numeric': False, 'sensitive': False},
+    {'key': 'eligible_next_sem', 'label': 'Eligibility', 'numeric': False, 'sensitive': False},
+    {'key': 'enrollment_date', 'label': 'Enrolled', 'numeric': False, 'sensitive': False},
+    {'key': 'email', 'label': 'Email', 'numeric': False, 'sensitive': True},
+    {'key': 'phone', 'label': 'Phone', 'numeric': False, 'sensitive': True},
+    {'key': 'address', 'label': 'Address', 'numeric': False, 'sensitive': True},
+    {'key': '_id', 'label': 'Mongo ID', 'numeric': False, 'sensitive': False},
+)
+DATA_SORT_FIELDS = tuple(field['key'] for field in RAW_FIELDS if field['key'] != '_id')
+DATA_SORT_OPTIONS = DATA_SORT_FIELDS + (CURATED_SORT,)
+
 app = Flask(__name__)
 app.secret_key = os.environ.get(
     'SECRET_KEY',
@@ -78,8 +111,38 @@ except Exception:
 
 
 # ---------------------------------------------------------------------------
-# Request helpers: CSRF, current date and shared template values
+# Access control: single-admin session gate and CSRF
 # ---------------------------------------------------------------------------
+
+PUBLIC_ENDPOINTS = frozenset(('login', 'static'))
+
+
+def safe_next(target):
+    """Return a local path for post-login redirects, or the dashboard."""
+    if not target or not isinstance(target, str):
+        return url_for('dashboard')
+    if target.startswith('/') and not target.startswith('//') and '\\' not in target:
+        return target
+    return url_for('dashboard')
+
+
+@app.before_request
+def require_login():
+    """Redirect unauthenticated requests to the sign-in page.
+
+    Static assets, the login flow and unknown paths (which become 404 pages)
+    are deliberately exempt. This hook is registered before CSRF verification
+    so unauthenticated POSTs never reveal whether a protected route exists.
+    """
+    endpoint = request.endpoint
+    if endpoint in PUBLIC_ENDPOINTS or endpoint is None:
+        return None
+    if session.get(AUTH_SESSION_KEY):
+        return None
+
+    target = request.full_path.rstrip('?') if request.method in ('GET', 'HEAD') else ''
+    return redirect(url_for('login', next=safe_next(target)))
+
 
 @app.before_request
 def prepare_request():
@@ -108,9 +171,13 @@ def verify_csrf():
 
 @app.context_processor
 def inject_common_values():
+    username = session.get('username') if session.get(AUTH_SESSION_KEY) else None
+    initials = ''.join(part[0] for part in username.split('.') if part)[:2].upper() if username else 'AD'
     return {
         'csrf_token': lambda: session.get('csrf_token', ''),
-        'current_date': getattr(g, 'current_date', datetime.now().strftime('%d %b %Y'))
+        'current_date': getattr(g, 'current_date', datetime.now().strftime('%d %b %Y')),
+        'admin_username': username,
+        'admin_initials': initials or 'AD'
     }
 
 
@@ -187,7 +254,9 @@ def normalize_frame(docs):
         if column not in df.columns:
             df[column] = None
 
+    df['name'] = df['name'].apply(normalize_name)
     df['cgpa_num'] = pd.to_numeric(df['cgpa'], errors='coerce').fillna(0.0).clip(0, 10)
+    df['cohort'] = df['cgpa_num'].apply(performance_cohort)
     df['attendance_num'] = (
         pd.to_numeric(df['attendance_percentage'], errors='coerce')
         .fillna(0.0).clip(0, 100)
@@ -235,7 +304,7 @@ def public_student(doc):
         or calculate_eligibility(cgpa)
     )
     result['department'] = clean_text(result.get('department'), 'Not recorded')
-    result['name'] = clean_text(result.get('name'), 'Unnamed student')
+    result['name'] = normalize_name(result.get('name')) or 'UNNAMED STUDENT'
     return result
 
 
@@ -366,10 +435,134 @@ def scatter_data(df):
             'cgpa': round(float(row['cgpa_num']), 2),
             'attendance': round(float(row['attendance_num']), 1),
             'status': row['status_norm'],
-            'name': clean_text(row.get('name'), 'Unnamed student'),
+            'name': normalize_name(row.get('name')) or 'UNNAMED STUDENT',
             'department': row['department_norm']
         })
     return points
+
+
+def performance_cohort(cgpa):
+    """Derive a display cohort from CGPA without adding a stored field."""
+    value = safe_float(cgpa)
+    if value < 4.0:
+        return 'Low'
+    if value < 8.5:
+        return 'Average'
+    return 'High'
+
+
+def cohort_chart_data(df):
+    values = df['cgpa_num'].apply(performance_cohort)
+    return {
+        'labels': ['High', 'Average', 'Low'],
+        'values': [
+            int((values == 'High').sum()),
+            int((values == 'Average').sum()),
+            int((values == 'Low').sum())
+        ]
+    }
+
+
+def department_cohort_data(df):
+    rows = []
+    for name, group in df.groupby('department_norm', sort=True):
+        cohorts = group['cgpa_num'].apply(performance_cohort)
+        rows.append({
+            'department': name,
+            'avg_cgpa': round(float(group['cgpa_num'].mean()), 2),
+            'high': int((cohorts == 'High').sum()),
+            'average': int((cohorts == 'Average').sum()),
+            'low': int((cohorts == 'Low').sum())
+        })
+    rows.sort(key=lambda row: row['avg_cgpa'], reverse=True)
+    return {
+        'labels': [row['department'] for row in rows],
+        'avg_cgpa': [row['avg_cgpa'] for row in rows],
+        'high': [row['high'] for row in rows],
+        'average': [row['average'] for row in rows],
+        'low': [row['low'] for row in rows]
+    }
+
+
+def histogram_data(df, column, low, high, step):
+    """Return evenly spaced frequency bins for a compact histogram."""
+    series = df[column]
+    edges = []
+    cursor = low
+    while cursor < high:
+        end = min(cursor + step, high)
+        edges.append((cursor, end))
+        cursor = end
+
+    labels = []
+    values = []
+    for index, (start, end) in enumerate(edges):
+        mask = (series >= start) & (series < end)
+        if index == len(edges) - 1:
+            mask = mask | (series == end)
+        labels.append(f'{start:g}–{end:g}')
+        values.append(int(mask.sum()))
+    return {'labels': labels, 'values': values}
+
+
+def ranking_data(df, highest=True, limit=8):
+    ranked = df.sort_values(
+        ['cgpa_num', 'attendance_num'],
+        ascending=[not highest, not highest]
+    ).head(limit)
+    return [{
+        'name': normalize_name(row.get('name')) or 'UNNAMED STUDENT',
+        'department': row['department_norm'],
+        'cgpa': round(float(row['cgpa_num']), 2)
+    } for _, row in ranked.iterrows()]
+
+
+def plotly_chart_data(df):
+    """Supply raw grouped values for interactive violin/box/heatmap charts."""
+    departments = sorted(df['department_norm'].unique())
+    semesters = sorted(int(value) for value in df['semester_num'].unique())
+    cohorts = ['Low', 'Average', 'High']
+
+    def values(metric, column=None, label=None):
+        selected = df if column is None else df[df[column] == label]
+        return [round(float(value), 2) for value in selected[metric].tolist()]
+
+    heatmap = []
+    for department in departments:
+        row = []
+        for semester in semesters:
+            subset = df[
+                (df['department_norm'] == department)
+                & (df['semester_num'] == semester)
+            ]
+            row.append(
+                round(float(subset['cgpa_num'].mean()), 2)
+                if not subset.empty else None
+            )
+        heatmap.append(row)
+
+    return {
+        'departments': departments,
+        'semesters': semesters,
+        'cohorts': cohorts,
+        'cgpa_by_department': [
+            values('cgpa_num', 'department_norm', department)
+            for department in departments
+        ],
+        'attendance_by_department': [
+            values('attendance_num', 'department_norm', department)
+            for department in departments
+        ],
+        'cgpa_by_cohort': [
+            values('cgpa_num', 'cohort', cohort)
+            for cohort in cohorts
+        ],
+        'attendance_by_cohort': [
+            values('attendance_num', 'cohort', cohort)
+            for cohort in cohorts
+        ],
+        'heatmap_cgpa': heatmap
+    }
 
 
 def empty_chart_data():
@@ -380,6 +573,20 @@ def empty_chart_data():
         'departments': {'labels': [], 'cgpa': [], 'attendance': [], 'counts': []},
         'attendance_dist': {'labels': [], 'values': []},
         'cgpa_dist': {'labels': [], 'values': []},
+        'cohorts': {'labels': ['High', 'Average', 'Low'], 'values': [0, 0, 0]},
+        'department_cohorts': {
+            'labels': [], 'avg_cgpa': [], 'high': [], 'average': [], 'low': []
+        },
+        'leaders': [],
+        'laggards': [],
+        'cgpa_histogram': {'labels': [], 'values': []},
+        'attendance_histogram': {'labels': [], 'values': []},
+        'plotly': {
+            'departments': [], 'semesters': [], 'cohorts': [],
+            'cgpa_by_department': [], 'attendance_by_department': [],
+            'cgpa_by_cohort': [], 'attendance_by_cohort': [],
+            'heatmap_cgpa': []
+        },
         'scatter': []
     }
 
@@ -466,7 +673,7 @@ def validate_student_form(form, departments, exclude_id=None):
     clean = {}
 
     student_id = clean_text(form.get('student_id'))
-    name = clean_text(form.get('name'))
+    name = normalize_name(form.get('name'))
     email = clean_text(form.get('email'))
     phone = clean_text(form.get('phone'))
     address = clean_text(form.get('address'))
@@ -565,6 +772,61 @@ def render_student_form(title, subtitle, mode, form, errors, action_url):
 # Pages
 # ---------------------------------------------------------------------------
 
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    """Sign in the single administrative user."""
+    if session.get(AUTH_SESSION_KEY):
+        return redirect(safe_next(request.args.get('next')))
+
+    next_path = safe_next(request.args.get('next'))
+    error = None
+
+    if request.method == 'POST':
+        now = monotonic()
+        window_start = session.get(LOGIN_WINDOW_KEY, 0)
+        attempts = session.get(LOGIN_ATTEMPTS_KEY, 0)
+        if window_start and now - window_start > LOGIN_WINDOW_SECONDS:
+            attempts = 0
+            window_start = 0
+
+        if attempts >= MAX_LOGIN_ATTEMPTS:
+            error = 'Too many sign-in attempts. Please wait a moment and try again.'
+        else:
+            username = str(request.form.get('username', ''))
+            password = str(request.form.get('password', ''))
+            valid = (
+                secrets.compare_digest(username, ADMIN_USERNAME)
+                and secrets.compare_digest(password, ADMIN_PASSWORD)
+            )
+            if valid:
+                # Rotate the session on privilege change to prevent fixation.
+                session.clear()
+                session['csrf_token'] = secrets.token_hex(32)
+                session[AUTH_SESSION_KEY] = True
+                session['username'] = ADMIN_USERNAME
+                flash('Welcome back. You are signed in.', 'success')
+                return redirect(safe_next(request.form.get('next') or next_path))
+
+            session[LOGIN_ATTEMPTS_KEY] = attempts + 1
+            session[LOGIN_WINDOW_KEY] = window_start or now
+            app.logger.warning('Rejected a sign-in attempt with invalid credentials')
+            error = 'The username or password is incorrect.'
+
+    return render_template(
+        'login.html',
+        error=error,
+        next_path=next_path,
+        entered_username=request.form.get('username', '')
+    )
+
+
+@app.route('/logout', methods=['POST'])
+def logout():
+    session.clear()
+    flash('You have been signed out.', 'info')
+    return redirect(url_for('login'))
+
+
 @app.route('/')
 def index():
     return redirect(url_for('dashboard'))
@@ -580,7 +842,15 @@ def dashboard():
         'status': status_chart_data(df),
         'eligibility': eligibility_chart_data(df),
         'departments': department_chart_data(df),
-        'attendance_dist': attendance_distribution_data(df)
+        'attendance_dist': attendance_distribution_data(df),
+        'cohorts': cohort_chart_data(df),
+        'department_cohorts': department_cohort_data(df),
+        'leaders': ranking_data(df, highest=True),
+        'laggards': ranking_data(df, highest=False),
+        'cgpa_histogram': histogram_data(df, 'cgpa_num', 0, 10, 0.5),
+        'attendance_histogram': histogram_data(
+            df, 'attendance_num', 0, 100, 5
+        )
     }
 
     return render_template(
@@ -817,7 +1087,11 @@ def analytics():
         'departments': department_chart_data(df),
         'scatter': scatter_data(df),
         'eligibility': eligibility_chart_data(df),
-        'semesters': semester_chart_data(df)
+        'semesters': semester_chart_data(df),
+        'cohorts': cohort_chart_data(df),
+        'cgpa_histogram': histogram_data(df, 'cgpa_num', 0, 10, 0.5),
+        'attendance_histogram': histogram_data(df, 'attendance_num', 0, 100, 5),
+        'plotly': plotly_chart_data(df)
     }
 
     return render_template(
@@ -845,7 +1119,8 @@ def attendance():
         **empty_chart_data(),
         'distribution': distribution,
         'departments': department_chart_data(df),
-        'semesters': semester_chart_data(df)
+        'semesters': semester_chart_data(df),
+        'attendance_histogram': histogram_data(df, 'attendance_num', 0, 100, 5)
     }
 
     return render_template(
@@ -873,7 +1148,8 @@ def reports():
         **empty_chart_data(),
         'status': status_chart_data(df),
         'eligibility': eligibility_chart_data(df),
-        'departments': department_chart_data(df)
+        'departments': department_chart_data(df),
+        'department_cohorts': department_cohort_data(df)
     }
 
     return render_template(
@@ -911,6 +1187,74 @@ def settings():
             'version': '1.0'
         },
         data_quality=get_data_quality()
+    )
+
+
+# ---------------------------------------------------------------------------
+# Data Explorer
+# ---------------------------------------------------------------------------
+
+@app.route('/data')
+def data_explorer():
+    """Show the stored student documents as a filterable, sortable table."""
+    filters = read_filters([
+        'q', 'department', 'semester', 'status', 'eligibility'
+    ])
+    per_page = request.args.get('per_page', PER_PAGE, type=int) or PER_PAGE
+    per_page = min(max(per_page, 6), 100)
+
+    sort_field = request.args.get('sort', CURATED_SORT)
+    if sort_field not in DATA_SORT_OPTIONS:
+        sort_field = CURATED_SORT
+    sort_dir = request.args.get('dir', 'asc')
+    if sort_dir not in ('asc', 'desc'):
+        sort_dir = 'asc'
+    order_label = (
+        'import order (MCA first)'
+        if sort_field == CURATED_SORT
+        else f'{sort_field} {sort_dir}'
+    )
+
+    total = count_students(
+        department=filters['department'] or None,
+        semester=filters['semester'] or None,
+        status=filters['status'] or None,
+        eligibility=filters['eligibility'] or None,
+        q=filters['q'] or None
+    )
+    pages = max(1, (total + per_page - 1) // per_page)
+    page = min(max(request.args.get('page', 1, type=int) or 1, 1), pages)
+
+    docs = find_students(
+        department=filters['department'] or None,
+        semester=filters['semester'] or None,
+        status=filters['status'] or None,
+        eligibility=filters['eligibility'] or None,
+        q=filters['q'] or None,
+        limit=per_page,
+        skip=(page - 1) * per_page,
+        sort_field=sort_field,
+        sort_dir=sort_dir
+    )
+
+    return render_template(
+        'data.html',
+        students=docs,
+        fields=RAW_FIELDS,
+        filters=filters,
+        sort_field=sort_field,
+        sort_dir=sort_dir,
+        order_label=order_label,
+        departments=get_departments(),
+        semesters=get_semesters(),
+        pagination={
+            'page': page,
+            'per_page': per_page,
+            'total': total,
+            'pages': pages
+        },
+        collection_name=COLLECTION_NAME,
+        database_name=DB_NAME
     )
 
 
@@ -1165,6 +1509,9 @@ def spark_charts_data():
                 'avg_cgpa': semester['cgpa'],
                 'avg_attendance': semester['attendance']
             },
+            'cohorts': cohort_chart_data(df),
+            'department_cohorts': department_cohort_data(df),
+            'cgpa_histogram': histogram_data(df, 'cgpa_num', 0, 10, 0.5),
             'scatter': scatter_data(df)
         }
         return jsonify({'ok': True, 'data': data})
